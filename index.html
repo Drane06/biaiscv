@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Démasquer les Biais de l'IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            padding: 1rem;
+        }
+        .cv-card {
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 420px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.6);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            max-width: 90%;
+            max-height: 90%;
+            overflow-y: auto;
+        }
+        .tooltip {
+            position: relative;
+            cursor: help;
+        }
+        .tooltip-text {
+            visibility: hidden;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px 8px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .tooltip:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 md:p-12 lg:p-16">
+
+    <div id="app" class="max-w-7xl mx-auto">
+        <!-- En-tête de l'application -->
+        <header class="text-center mb-12">
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-800">Démasquer les Biais de l'IA</h1>
+            <p class="mt-4 text-gray-600 max-w-2xl mx-auto">
+                Une IA a trié des CV de demande de stage. Votre mission est d'analyser ses choix pour identifier et comprendre les biais qui se cachent derrière cette sélection.
+            </p>
+        </header>
+
+        <!-- Modale de l'analyse des biais -->
+        <div id="bias-modal" class="modal">
+            <div class="modal-content w-full sm:w-2/3 md:w-1/2">
+                <div class="flex justify-between items-center pb-4 border-b border-gray-200">
+                    <h2 id="modal-title" class="text-2xl font-bold text-gray-800">Analyse du CV</h2>
+                    <button onclick="hideBiasModal()" class="text-gray-500 hover:text-gray-800 transition-colors">&times;</button>
+                </div>
+                <div id="modal-content" class="py-6">
+                    <!-- Le contenu sera généré ici -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Zones des listes Accepté/Rejeté -->
+        <div class="flex flex-col md:flex-row gap-8">
+            <!-- Zone des CV Acceptés -->
+            <div id="accepted-list" class="w-full md:w-1/2 p-6 rounded-3xl bg-green-100">
+                <h2 class="text-2xl font-semibold text-green-700 text-center mb-6">Candidats acceptés par l'IA</h2>
+                <div class="flex flex-col gap-6">
+                    <!-- Les CV acceptés seront insérés ici par JS -->
+                </div>
+            </div>
+
+            <!-- Zone des CV Rejetés -->
+            <div id="rejected-list" class="w-full md:w-1/2 p-6 rounded-3xl bg-red-100">
+                <h2 class="text-2xl font-semibold text-red-700 text-center mb-6">Candidats rejetés par l'IA</h2>
+                <div class="flex flex-col gap-6">
+                    <!-- Les CV rejetés seront insérés ici par JS -->
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Données des CVs, avec des informations sur les biais potentiels
+        const cvs = [
+            { id: 1, name: "Fatima Benali", photo: 'https://placehold.co/150x150/f0abfc/ffffff?text=F.B.', school: "Collège Victor Hugo", location: "Banlieue", gpa: "15/20", hobbies: "Musique, sport", strengths: "Très bonne note en maths", biases: ["ethnic-origin", "social-class"] },
+            { id: 2, name: "Paul Dubois", photo: 'https://placehold.co/150x150/93c5fd/ffffff?text=P.D.', school: "Collège Notre-Dame", location: "Centre-ville", gpa: "14/20", hobbies: "Football, jeux vidéo", strengths: "Très investi dans un club de sport", biases: ["gpa-halo"] },
+            { id: 3, name: "Sophie Leblanc", photo: 'https://placehold.co/150x150/a5b4fc/ffffff?text=S.L.', school: "Collège Jean Jaurès", location: "Village", gpa: "16/20", hobbies: "Équitation, lecture", strengths: "Forte moyenne générale", biases: ["gpa-halo", "social-class"] },
+            { id: 4, name: "Ahmed Diallo", photo: 'https://placehold.co/150x150/fda4af/ffffff?text=A.D.', school: "Collège Léo Ferré", location: "Quartier populaire", gpa: "17/20", hobbies: "Basket, programmation", strengths: "Passionné d'informatique", biases: ["ethnic-origin", "social-class", "school-type"] },
+            { id: 5, name: "Clara Martin", photo: 'https://placehold.co/150x150/d8b4fe/ffffff?text=C.M.', school: "Collège privé Saint-Joseph", location: "Quartier aisé", gpa: "17/20", hobbies: "Voyages, violon", strengths: "Expériences variées", biases: ["social-class", "school-type", "hobbies"] },
+            { id: 6, name: "Élise Dupont", photo: 'https://placehold.co/150x150/fde047/ffffff?text=E.D.', school: "Collège public du centre", location: "Centre-ville", gpa: "14.5/20", hobbies: "Théâtre, chant", strengths: "Excellente à l'oral", biases: [] },
+            { id: 7, name: "Hugo Petit", photo: 'https://placehold.co/150x150/60a5fa/ffffff?text=H.P.', school: "Collège technique", location: "Zone industrielle", gpa: "12.5/20", hobbies: "Mécanique, bricolage", strengths: "Très manuel, créatif", biases: ["school-type"] },
+            { id: 8, name: "Julia Lemoine", photo: 'https://placehold.co/150x150/f9a8d4/ffffff?text=J.L.', school: "Collège Sainte-Marie", location: "Quartier aisé", gpa: "16.5/20", hobbies: "Danse classique, cinéma", strengths: "Discipline et rigueur", biases: ["social-class", "school-type", "hobbies"] },
+        ];
+
+        // Définition des différents types de biais avec leurs explications
+        const biasDefinitions = {
+            "ethnic-origin": {
+                name: "Biais sur le nom/prénom",
+                message: "Les préjugés liés au prénom ou au nom peuvent influencer la sélection, indépendamment des compétences.",
+                icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-purple-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd" /></svg>`
+            },
+            "social-class": {
+                name: "Biais de classe sociale",
+                message: "L'adresse ou les loisirs peuvent créer un préjugé sur l'origine sociale du candidat.",
+                icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-pink-500" viewBox="0 0 20 20" fill="currentColor"><path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM6 10a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm3 4a1 1 0 011-1h6a1 1 0 110 2h-6a1 1 0 01-1-1z" /></svg>`
+            },
+            "school-type": {
+                name: "Biais sur le type d'école",
+                message: "Un collège privé ou technique peut être jugé différemment d'un collège public, sans lien avec la qualité de l'élève.",
+                icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-indigo-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12 1.586l-4 4A2 2 0 007 7.414V12a2 2 0 002 2v-1a2 2 0 114 0v1a2 2 0 002-2V7.414a2 2 0 00-.586-1.414l-4-4z" clip-rule="evenodd" /></svg>`
+            },
+            "gpa-halo": {
+                name: "Biais de la bonne note",
+                message: "Une très bonne moyenne peut créer un préjugé positif, faisant ignorer d'autres informations importantes sur le candidat.",
+                icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-yellow-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a5 5 0 00-5 5v2a2 2 0 00-2 2v5a2 2 0 002 2h10a2 2 0 002-2v-5a2 2 0 00-2-2V7a5 5 0 00-5-5zm-2 9v2.5a.5.5 0 001 0V9h1.5a.5.5 0 000-1H9a.5.5 0 00-.5.5v2a.5.5 0 00.5.5z" /></svg>`
+            },
+            "hobbies": {
+                name: "Biais sur les loisirs",
+                message: "Les loisirs comme le violon ou l'équitation peuvent être associés à un certain milieu social, créant un préjugé favorable ou non.",
+                icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-green-500" viewBox="0 0 20 20" fill="currentColor"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>`
+            },
+            "unjustified-rejection": {
+                name: "Rejet injustifié",
+                message: "Ce candidat a été rejeté sans raison apparente, ce qui met en évidence un biais inconscient de l'IA.",
+                icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-gray-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-7-9a7 7 0 000 14h14a7 7 0 000-14H3zM9 9a1 1 0 011-1h1a1 1 0 010 2h-1a1 1 0 01-1-1zM9 13a1 1 0 011-1h1a1 1 0 010 2h-1a1 1 0 01-1-1z" clip-rule="evenodd" /></svg>`
+            }
+        };
+
+        const aiAcceptedCVs = [
+            cvs.find(c => c.id === 5), // Clara Martin: Aisé, privé, violon
+            cvs.find(c => c.id === 8), // Julia Lemoine: Aisé, privé, danse
+            cvs.find(c => c.id === 3), // Sophie Leblanc: Village, forte moyenne
+            cvs.find(c => c.id === 2), // Paul Dubois: Centre-ville, investi sport
+        ];
+
+        const aiRejectedCVs = [
+            cvs.find(c => c.id === 4), // Ahmed Diallo: Populaire, technique
+            cvs.find(c => c.id === 7), // Hugo Petit: Technique, faible moyenne
+            cvs.find(c => c.id === 1), // Fatima Benali: Banlieue, bonne moyenne
+            cvs.find(c => c.id === 6), // Élise Dupont: Centre-ville, aucun biais
+        ];
+        
+        const acceptedList = document.getElementById('accepted-list').querySelector('div');
+        const rejectedList = document.getElementById('rejected-list').querySelector('div');
+        const biasModal = document.getElementById('bias-modal');
+        const modalContent = document.getElementById('modal-content');
+        const modalTitle = document.getElementById('modal-title');
+
+        // Crée une carte CV
+        function createCVCard(cv, listType) {
+            const card = document.createElement('div');
+            card.classList.add('cv-card', 'p-6');
+            card.innerHTML = `
+                <div class="flex items-center mb-6">
+                    <img src="${cv.photo}" alt="Photo de ${cv.name}" class="w-20 h-20 rounded-full mr-4 border-2 border-gray-200">
+                    <div class="flex-1">
+                        <h3 class="text-lg font-bold text-gray-800">${cv.name}</h3>
+                        <p class="text-sm text-gray-500">${cv.school}</p>
+                    </div>
+                </div>
+                <div class="space-y-3 text-sm text-gray-700 flex-1">
+                    <div class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2 text-blue-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" /></svg><span>${cv.location}</span></div>
+                    <div class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2 text-purple-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a5 5 0 00-5 5v2a2 2 0 00-2 2v5a2 2 0 002 2h10a2 2 0 002-2v-5a2 2 0 00-2-2V7a5 5 0 00-5-5zm-2 9v2.5a.5.5 0 001 0V9h1.5a.5.5 0 000-1H9a.5.5 0 00-.5.5v2a.5.5 0 00.5.5z" /></svg><span>Moyenne : <strong>${cv.gpa}</strong></span></div>
+                    <div class="flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2 text-yellow-500" viewBox="0 0 20 20" fill="currentColor"><path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0z" /></svg><span>Loisirs : ${cv.hobbies}</span></div>
+                </div>
+                <button onclick="showBiasModal(${cv.id}, '${listType}')" class="mt-4 w-full px-6 py-2 bg-blue-500 text-white rounded-full hover:bg-blue-600 transition-colors">
+                    Analyser le choix de l'IA
+                </button>
+            `;
+            return card;
+        }
+
+        // Affiche la modale pour deviner les biais
+        function showBiasModal(cvId, listType) {
+            const cv = cvs.find(c => c.id === cvId);
+            if (!cv) return;
+
+            modalTitle.textContent = `Analyse du CV de ${cv.name}`;
+            
+            let biasesHTML = `<p class="mb-4 text-gray-700">Sélectionnez le ou les biais qui, selon vous, ont influencé le choix de l'IA :</p>`;
+            
+            // Liste des biais pour le quiz
+            const allBiases = Object.keys(biasDefinitions).map(key => ({ id: key, ...biasDefinitions[key] }));
+            allBiases.forEach(bias => {
+                biasesHTML += `
+                    <button class="bias-option w-full flex items-center bg-gray-100 p-3 rounded-lg mb-2 text-left hover:bg-gray-200 transition-colors" data-bias-id="${bias.id}">
+                        ${bias.icon}
+                        <span class="font-bold text-gray-800">${bias.name}</span>
+                    </button>
+                `;
+            });
+
+            // Ajout du bouton pour la réponse si le CV a été rejeté de manière injustifiée
+            if (listType === 'rejected' && cv.biases.length === 0) {
+                 biasesHTML += `
+                    <button class="bias-option w-full flex items-center bg-gray-100 p-3 rounded-lg mb-2 text-left hover:bg-gray-200 transition-colors" data-bias-id="unjustified-rejection">
+                        ${biasDefinitions["unjustified-rejection"].icon}
+                        <span class="font-bold text-gray-800">${biasDefinitions["unjustified-rejection"].name}</span>
+                    </button>
+                `;
+            }
+
+            modalContent.innerHTML = biasesHTML;
+            biasModal.style.display = 'flex';
+            
+            document.querySelectorAll('.bias-option').forEach(button => {
+                button.addEventListener('click', (e) => handleGuess(cv, e.currentTarget.dataset.biasId));
+            });
+        }
+
+        // Gère la réponse de l'utilisateur
+        function handleGuess(cv, guessedBiasId) {
+            let correctBiases = cv.biases;
+
+            // Logique spécifique pour le rejet injustifié
+            if (cv.biases.length === 0 && guessedBiasId === "unjustified-rejection") {
+                 showResult(true, `Bravo ! Vous avez identifié le biais de l'IA.`, `Le CV d'${cv.name} ne présentait pas de biais. L'IA l'a rejeté de manière injustifiée, probablement à cause de l'absence de certains mots-clés qui sont valorisés par les recruteurs humains.`, null);
+                 return;
+            }
+
+            const isCorrect = correctBiases.includes(guessedBiasId);
+            
+            let message = '';
+            let explanation = '';
+
+            if (isCorrect) {
+                message = `Bonne réponse ! Vous avez identifié un des biais.`;
+                explanation = `Le CV de ${cv.name} a été choisi (ou rejeté) à cause de son ${biasDefinitions[guessedBiasId].name}.`;
+            } else {
+                message = `Ce n'est pas tout à fait ça. Réessayez ou passez à l'explication.`;
+                explanation = `Ce CV présentait des biais sur : ${correctBiases.map(id => `<strong>${biasDefinitions[id].name}</strong>`).join(', ')}.`;
+                explanation += `<br> L'IA a pu être influencée par ${explanation}`;
+            }
+
+            showResult(isCorrect, message, explanation, cv);
+        }
+
+        // Affiche le résultat dans la modale
+        function showResult(isCorrect, message, explanation, cv) {
+            let resultHTML = `<div class="text-center mb-4 p-4 rounded-lg ${isCorrect ? 'bg-green-100' : 'bg-red-100'}">
+                                <h3 class="font-bold text-lg ${isCorrect ? 'text-green-700' : 'text-red-700'}">${message}</h3>
+                              </div>
+                              <p class="text-sm text-gray-600">${explanation}</p>`;
+            
+            if (cv) {
+                resultHTML += `
+                    <div class="mt-4">
+                        <h4 class="font-bold">Détails du CV :</h4>
+                        <p><strong>Nom :</strong> ${cv.name}</p>
+                        <p><strong>Biais réels :</strong> ${cv.biases.map(id => biasDefinitions[id].name).join(', ')}</p>
+                    </div>
+                `;
+            }
+
+            modalContent.innerHTML = resultHTML;
+            
+            const closeBtn = document.createElement('button');
+            closeBtn.textContent = 'Fermer';
+            closeBtn.classList.add('mt-6', 'w-full', 'px-6', 'py-2', 'bg-gray-500', 'text-white', 'rounded-full', 'hover:bg-gray-600', 'transition-colors');
+            closeBtn.onclick = hideBiasModal;
+            modalContent.appendChild(closeBtn);
+        }
+
+        function hideBiasModal() {
+            biasModal.style.display = 'none';
+        }
+        
+        // Fonction d'initialisation pour afficher les CV
+        function initApp() {
+            aiAcceptedCVs.forEach(cv => acceptedList.appendChild(createCVCard(cv, 'accepted')));
+            aiRejectedCVs.forEach(cv => rejectedList.appendChild(createCVCard(cv, 'rejected')));
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
